@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.Pane?>
+
+<StackPane xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="org.example.radialpower.HelloController"
+           prefWidth="450"
+           prefHeight="450"
+           style="-fx-background-color: black;">
+
+    <Pane fx:id="containerPane" prefWidth="400" prefHeight="400" />
+
+</StackPane>
