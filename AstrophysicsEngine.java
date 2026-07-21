@@ -21,6 +21,81 @@ public class AstrophysicsEngine {
             this.anomalyWarning = anomalyWarning;
         }
     }
+    public static EvaluationResult evaluateMond(String name, BigDecimal mass, BigDecimal radius, Himmelskoerper parent, BigDecimal temp, BigDecimal mondBahnradius) {
+        if (mass == null || radius == null || temp == null) {
+            return new EvaluationResult(false, "Unvollständige Daten", false, "Keine Anomalien prüfbar");
+        }
+
+        double m = mass.doubleValue();
+        double r = radius.doubleValue();
+        double t = temp.doubleValue();
+
+        // 1. Sonnenabstand = Abstand des Mutterplaneten zur Sonne (Fallback: 1 AE = 1.496E11 m)
+        double distanceToSun = (parent != null) ? parent.getKreBa().doubleValue() : 1.496E11;
+
+        boolean isHabitable = false;
+        String habDetails = "Außerhalb der habitablen Zone";
+        boolean hasAnomaly = false;
+        StringBuilder warnings = new StringBuilder();
+
+        // 2. KONSISTENZ-PRÜFUNG: Dichte-Anomalie (z. B. Schwarzes Loch)
+        if (r > 0) {
+            double volume = (4.0 / 3.0) * Math.PI * Math.pow(r, 3);
+            double density = m / volume;
+
+            if (density > 1.0E12) {
+                double schwarzschildRadius = (2.0 * GRAVITY_G * m) / (LIGHT_SPEED_C * LIGHT_SPEED_C);
+                if (r > schwarzschildRadius) {
+                    hasAnomaly = true;
+                    warnings.append(String.format("Dichte-Inkonsistency! Objekt hat extreme Dichte (%.2E kg/m³). ", density));
+                }
+            }
+        }
+
+        // 3. HABITABLE ZONE BERECHNEN (basierend auf der Distanz zur Sonne)
+        double sunLuminosity = 3.828E26;
+        double innerBoundary = 0.95 * 1.496E11 * Math.sqrt(sunLuminosity / 3.828E26);
+        double outerBoundary = 1.37 * 1.496E11 * Math.sqrt(sunLuminosity / 3.828E26);
+
+        if (distanceToSun >= innerBoundary && distanceToSun <= outerBoundary) {
+            isHabitable = true;
+            habDetails = String.format("HABITABEL! Orbit des Mutterkorpers (%.2E m) liegt im flüssigen Wasserbereich.", distanceToSun);
+        } else {
+            habDetails = String.format("Nicht habitabel (Soll-Bereich: %.2E m - %.2E m, Ist-Abstand: %.2E m)", innerBoundary, outerBoundary, distanceToSun);
+        }
+
+        // 4. ROCHE-LIMIT-PRÜFUNG: Zerreißt der Mutterplanet den Mond?
+        if (parent != null && r > 0 && mondBahnradius != null) {
+            double parentMass = parent.getGeKra().doubleValue();
+            double parentDensity = parent.getDichte().doubleValue();
+
+            if (parentDensity > 0) {
+                // Radius des Mutterplaneten aus Masse und Dichte ermitteln
+                double parentRadius = Math.pow((3.0 * parentMass) / (4.0 * Math.PI * parentDensity), 1.0 / 3.0);
+
+                double objVolume = (4.0 / 3.0) * Math.PI * Math.pow(r, 3);
+                double objDensity = m / objVolume;
+
+                // Roche-Limit bezogen auf den Mutterplaneten
+                double rocheLimitPlanet = 2.44 * parentRadius * Math.pow(parentDensity / objDensity, 1.0 / 3.0);
+
+                // WICHTIG: Hier den echten Bahnradius des Mondes um den Planeten verwenden!
+                double mondAbstand = mondBahnradius.doubleValue();
+
+                if (mondAbstand < rocheLimitPlanet) {
+                    hasAnomaly = true;
+                    warnings.append(String.format("Roche-Kollaps! Abstand zum Mutterplaneten (%.2E m) ist kleiner als das Roche-Limit (%.2E m). Der Mond wird zerrissen! ", mondAbstand, rocheLimitPlanet));
+                }
+            }
+        }
+
+        if (warnings.length() == 0) {
+            warnings.append("Physikalisch stabil.");
+        }
+
+        // WICHTIG: Die fehlende Rückgabeanweisung
+        return new EvaluationResult(isHabitable, habDetails, hasAnomaly, warnings.toString());
+    }
 
     /**
      * Analysiert einen Himmelskörper auf physikalische Konsistenz und Habitable Zonen.

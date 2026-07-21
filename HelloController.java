@@ -216,7 +216,7 @@ public class HelloController {
         List<RadiationCone> cones = HelloApplication.getCones();
         if (cones == null) return;
 
-        // 1. Zeichne die Kegel-Sektoren
+        // 1. Strahlungskegel zeichnen
         for (RadiationCone cone : cones) {
             Point3D dir = cone.getDirection();
             double length = 180.0;
@@ -236,46 +236,116 @@ public class HelloController {
                     cone.getAngleDegrees(), javafx.scene.shape.ArcType.ROUND);
         }
 
-        // 2. Zeichne ALLE aktivierten Himmelskörper und deren Orbits maßstabsgetreu ein
         gc.setFont(new Font("Courier New", 10));
 
+        // Positionen von Erdoberfläche & Mutterkörpern zwischenspeichern
+        double erdePosX = centerX;
+        double erdePosY = centerY;
+        boolean erdeGefunden = false;
+
+        // 2. Durchlauf: Mutterplaneten (Sonne-Zentrum) EINMALIG zeichnen
         for (Himmelskoerper koerper : activeHimmelskoerperList) {
+            if (koerper.getParent() != null) continue; // Monde im 1. Durchlauf überspringen
+
             double realDistance = koerper.getKreBa().doubleValue();
             double visualOrbitRadius = calculateVisualRadius(realDistance);
 
-            // Zeichne den Orbit-Pfad als feinen Ring
+            // Orbit um die Sonne zeichnen
             gc.setStroke(Color.rgb(255, 255, 255, 0.15));
             gc.setLineWidth(1.0);
             gc.strokeOval(centerX - visualOrbitRadius, centerY - visualOrbitRadius,
                     visualOrbitRadius * 2, visualOrbitRadius * 2);
 
-            // Berechne die aktuelle Position auf diesem Orbit
-            // (Verwendet den globalen Simulationswinkel, leicht versetzt je nach Körper für Dynamik)
-            double individualAngle = currentAngle + (koerper.hashCode() % 100) * 0.05;
-            double objX = centerX + Math.cos(individualAngle) * visualOrbitRadius;
-            double objY = centerY + Math.sin(individualAngle) * visualOrbitRadius;
+            // Individuelle Winkelgeschwindigkeit pro Planet berechnen: omega = v / r
+            double v = koerper.getBaGe().doubleValue();
+            double r = realDistance;
+            double omega = (r > 0) ? (v / r) : 0.0;
 
-            // Prüfe, ob sich der Körper in einem Strahlungskegel befindet
-            Point3D checkPos = new Point3D(Math.cos(individualAngle) * realDistance,
-                    Math.sin(individualAngle) * realDistance, 0);
-            boolean underPressure = false;
-            for (RadiationCone cone : cones) {
-                if (cone.calculateRadiationPressure(checkPos) > 0.0) {
-                    underPressure = true;
-                    break;
-                }
+            double guiSpeedScale = 1.0E6;
+            double planetAngle = currentAngle * omega * guiSpeedScale;
+
+            // Start-Phasenverschiebung, damit sie nicht alle starr auf einer Linie starten
+            if (koerper instanceof Enum) {
+                planetAngle += ((Enum<?>) koerper).ordinal() * 0.8;
             }
 
-            // Zeichne das Himmelsobjekt selbst
-            gc.setFill(underPressure ? Color.CYAN : Color.LIGHTGRAY);
-            gc.fillOval(objX - 5, objY - 5, 10, 10);
+            double objX = centerX + Math.cos(planetAngle) * visualOrbitRadius;
+            double objY = centerY + Math.sin(planetAngle) * visualOrbitRadius;
 
-            // Beschriftung des Körpers und des Abstands
+            if (koerper == Planet.ERDE || koerper.toString().contains("ERDE")) {
+                erdePosX = objX;
+                erdePosY = objY;
+                erdeGefunden = true;
+            }
+
+            // Zeichnen des Planeten
+            gc.setFill(Color.BLUE);
+            gc.fillOval(objX - 5, objY - 5, 10, 10);
             gc.setFill(Color.WHITE);
-            String label = String.format("%s (%.1f AE)", koerper.toString(), realDistance / 1.496E11);
-            gc.fillText(label, objX + 8, objY + 4);
+            gc.fillText(koerper.toString(), objX + 8, objY + 4);
+        }
+
+        // 3. Durchlauf: Monde um ihren Mutterplaneten zeichnen
+        // 3. Durchlauf: Monde um ihren Mutterplaneten zeichnen
+        for (Himmelskoerper koerper : activeHimmelskoerperList) {
+            Himmelskoerper parent = koerper.getParent();
+            if (parent == null) continue; // Reine Planeten überspringen
+
+            double parentX = erdeGefunden ? erdePosX : centerX;
+            double parentY = erdeGefunden ? erdePosY : centerY;
+
+            double mondOrbitRadiusVisual = 25.0;
+
+            gc.setStroke(Color.rgb(100, 200, 255, 0.3));
+            gc.setLineWidth(0.8);
+            gc.strokeOval(parentX - mondOrbitRadiusVisual, parentY - mondOrbitRadiusVisual,
+                    mondOrbitRadiusVisual * 2, mondOrbitRadiusVisual * 2);
+
+            // -----------------------------------------------------------------
+            // KORREKTUR: Takten über das echte Umlaufzeiten-Verhältnis (Kepler / Orbit-Verhältnis)
+            // -----------------------------------------------------------------
+            double parentVelocity = parent.getBaGe().doubleValue();
+            double parentRadius = parent.getKreBa().doubleValue();
+            double parentOmega = parentVelocity / parentRadius;
+
+            // Relatives Taktverhältnis: Der Mond umkreist die Erde ca. 13,37-mal so schnell
+            // wie die Erde die Sonne umrundet (365,25 / 27,32 Tage).
+            // Wenn es echte Bahndaten für Mond-Körper gibt, nutzen wir deren realen Takt:
+            double moonOrbitRatio = 13.37; // Standard für Erdmond
+
+            // Falls Sie die exakten Werten aus dem Enum rechnen möchten:
+            if (koerper.getKreBa().doubleValue() > 0 && parentRadius > 0) {
+                // Taktet den Mond synchron zur verstrichenen Planeten-Zeit
+                double parentOrbitPeriodSeconds = (2.0 * Math.PI * parentRadius) / parentVelocity;
+                double moonVelocity = koerper.getBaGe().doubleValue();
+                double moonRadius = koerper.getKreBa().doubleValue();
+                double moonOrbitPeriodSeconds = (2.0 * Math.PI * moonRadius) / moonVelocity;
+
+                moonOrbitRatio = parentOrbitPeriodSeconds / moonOrbitPeriodSeconds;
+            }
+
+            // Aktueller Winkel des Planeten aufgreifen und mit dem relativen Verhältnis skalieren:
+            double parentAngle = currentAngle * parentOmega * 1.0E6;
+            if (parent instanceof Enum) {
+                parentAngle += ((Enum<?>) parent).ordinal() * 0.8;
+            }
+
+            double mondAngle = parentAngle * moonOrbitRatio;
+
+            double mondX = parentX + Math.cos(mondAngle) * mondOrbitRadiusVisual;
+            double mondY = parentY + Math.sin(mondAngle) * mondOrbitRadiusVisual;
+
+            gc.setFill(Color.LIGHTGRAY);
+            gc.fillOval(mondX - 3, mondY - 3, 6, 6);
+
+            gc.setStroke(Color.rgb(255, 255, 255, 0.2));
+            gc.strokeLine(parentX, parentY, mondX, mondY);
+
+            gc.setFill(Color.LIGHTYELLOW);
+            gc.fillText(koerper.toString(), mondX + 6, mondY + 3);
         }
     }
+
 
     private double smoothstep(double edge0, double edge1, double x) {
         double t = Math.min(1.0, Math.max(0.0, (x - edge0) / (edge1 - edge0)));

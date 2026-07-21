@@ -77,7 +77,7 @@ public class HelloApplication extends Application {
                     zentristeinKalkulator.KreBa = aktuellerKoerper.getKreBa();
                     zentristeinKalkulator.Temp = aktuellerKoerper.getTemp();
                     zentristeinKalkulator.Dichte = aktuellerKoerper.getDichte();
-                    zentristeinKalkulator.Strahlungsdruck3 = new BigDecimal("1.0E17");
+                    zentristeinKalkulator.Strahlungsdruck3 = new BigDecimal("0.736");
 
                     DefaultTableModel tempModel = new DefaultTableModel();
                     for (int col = 0; col < 32; col++) {
@@ -91,7 +91,18 @@ public class HelloApplication extends Application {
                     zentristeinKalkulator.tableRef = dummyTable;
 
                     zentristeinKalkulator.calcRad1Obj1Act(tempModel);
+                    double velocity = aktuellerKoerper.getBaGe().doubleValue(); // v in m/s
+                    // Delta-Zeit pro Simulationstick (bei 50ms Sleep-Time z.B. 0.05 Sekunden)
+                    double dt = 0.05;
 
+                    // Zeitraffer-Faktor (da echte Planeten-Orbits Tage/Jahre dauern)
+                    double timeScale = 1.0E5;
+
+                    // Angular Velocity: omega = v / r
+                    if (orbitRadius > 0) {
+                        double omega = velocity / orbitRadius;
+                        angle += omega * dt * timeScale; // Dynamisches Takten!
+                    }
                     BigDecimal zentristeinDruck = zentristeinKalkulator.getStrahlungsdruck();
                     if (zentristeinDruck == null) {
                         zentristeinDruck = BigDecimal.ZERO;
@@ -154,7 +165,7 @@ public class HelloApplication extends Application {
                         tableView.refresh();
                     });
 
-                    angle += 0.02;
+                    angle += 0.05;
                     ticks++;
                     Thread.sleep(50);
                 }

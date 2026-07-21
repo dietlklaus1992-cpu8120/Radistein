@@ -31,6 +31,9 @@ public interface Himmelskoerper {
     void setMinKreBa(BigDecimal MinKreBa);
     void setMinBaGe(BigDecimal MinBaGe);
     void setTemp(BigDecimal Temp);
+    default Himmelskoerper getParent() {
+        return null; // Standardmäßig null = kreist direkt um die Sonne
+    }
 
 
 
